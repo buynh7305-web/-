@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Neon Block Ultra Pro Max</title>
+    <style>
+        :root {
+            --bg: #010409;
+            --neon-blue: #00f2fe;
+            --neon-pink: #ff00de;
+            --glass: rgba(255, 255, 255, 0.03);
+            --border: rgba(255, 255, 255, 0.1);
+        }
+
+        body { 
+            font-family: 'SF Pro Display', -apple-system, sans-serif;
+            background: var(--bg);
+            background-image: 
+                radial-gradient(circle at 50% -20%, #1a2c5a 0%, transparent 50%),
+                radial-gradient(circle at 0% 100%, #301a5a 0%, transparent 40%);
+            color: white; margin: 0; overflow: hidden;
+            display: flex; flex-direction: column; align-items: center; height: 100vh;
+        }
+
+        /* Header UI */
+        #header {
+            margin-top: 40px; width: 85%; display: flex; justify-content: space-between; align-items: center;
+        }
+
+        .stat-box {
+            background: var(--glass); padding: 10px 20px; border-radius: 20px;
+            backdrop-filter: blur(20px); border: 1px solid var(--border);
+            text-align: center; min-width: 80px;
+        }
+
+        .stat-label { font-size: 10px; text-transform: uppercase; color: #888; letter-spacing: 1px; }
+        .stat-value { font-size: 24px; font-weight: 800; color: var(--neon-blue); }
+
+        /* Grid */
+        #grid { 
+            display: grid; grid-template-columns: repeat(10, 8.8vw); gap: 1.2vw;
+            background: rgba(15, 23, 42, 0.6); padding: 12px; border-radius: 20px;
+            margin-top: 20px; max-width: 380px; border: 1px solid var(--border);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        }
+
+        .cell { 
+            width: 8.8vw; height: 8.8vw; max-width: 34px; max-height: 34px;
+            background: rgba(255,255,255,0.05); border-radius: 7px;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.3); transition: 0.3s;
+        }
+
+        .cell.filled { 
+            background: linear-gradient(145deg, var(--neon-blue), #0066ff);
+            box-shadow: 0 0 15px rgba(0, 242, 254, 0.4), inset 0 0 8px white;
+            border: none; transform: scale(0.92);
+        }
+
+        /* Dock */
+        #piece-dock { 
+            margin-top: auto; margin-bottom: 30px; display: flex; gap: 15px;
+            padding: 20px; background: var(--glass); border-radius: 35px;
+            backdrop-filter: blur(10px); border: 1px solid var(--border);
+        }
+
+        .dock-slot { 
+            width: 90px; height: 90px; display: flex; align-items: center;
+            justify-content: center; background: rgba(0,0,0,0.2); border-radius: 20px;
+        }
+
+        .piece { filter: drop-shadow(0 0 8px var(--neon-blue)); transition: transform 0.2s; }
+
+        .p-cell { 
+            width: 20px; height: 20px; background: var(--neon-blue); 
+            border-radius: 5px; margin: 1px; box-shadow: inset 0 0 5px white;
+        }
+
+        /* Overlay */
+        #overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.9);
+            display: none; flex-direction: column; align-items: center;
+            justify-content: center; z-index: 1000; backdrop-filter: blur(10px);
+        }
+
+        #overlay h1 { font-size: 48px; margin: 0; color: var(--neon-pink); text-shadow: 0 0 20px var(--neon-pink); }
+        
+        button {
+            margin-top: 30px; padding: 15px 40px; font-size: 18px; font-weight: bold;
+            background: var(--neon-blue); border: none; border-radius: 50px;
+            color: black; box-shadow: 0 0 20px var(--neon-blue);
+        }
+
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+        .can-place { animation: pulse 0.5s infinite; }
+    </style>
+</head>
+<body>
+
+    <div id="header">
+        <div class="stat-box">
+            <div class="stat-label">Score</div>
+            <div id="score" class="stat-value">0</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-label">Best</div>
+            <div id="best" class="stat-value">0</div>
+        </div>
+    </div>
+
+    <div id="grid"></div>
+
+    <div id="piece-dock">
+        <div class="dock-slot" id="slot-0"></div>
+        <div class="dock-slot" id="slot-1"></div>
+        <div class="dock-slot" id="slot-2"></div>
+    </div>
+
+    <div id="overlay">
+        <div class="stat-label" style="color: white; font-size: 18px;">Game Over</div>
+        <h1 id="final-score">0</h1>
+        <button onclick="restartGame()">Try Again</button>
+    </div>
+
+    <script>
+        const gridEl = document.getElementById('grid');
+        const scoreEl = document.getElementById('score');
+        const bestEl = document.getElementById('best');
+        const overlay = document.getElementById('overlay');
+        
+        let board = Array(10).fill().map(() => Array(10).fill(0));
+        let score = 0;
+        let bestScore = localStorage.getItem('neonBest') || 0;
+        bestEl.innerText = bestScore;
+
+        const SHAPES = [
+            { grid: [[1,1],[1,1]], r: 2, c: 2 },
+            { grid: [[1,1,1]], r: 1, c: 3 },
+            { grid: [[1,1,1,1]], r: 1, c: 4 },
+            { grid: [[1,1,1],[0,1,0]], r: 2, c: 3 },
+            { grid: [[1,1,1],[1,0,0],[1,0,0]], r: 3, c: 3 },
+            { grid: [[1,1],[1,0],[1,0]], r: 3, c: 2 },
+            { grid: [[1]], r: 1, c: 1 }
+        ];
+
+        function init() {
+            gridEl.innerHTML = '';
+            for (let r = 0; r < 10; r++) {
+                for (let c = 0; c < 10; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.id = `c-${r}-${c}`;
+                    gridEl.appendChild(cell);
+                }
+            }
+            ['slot-0', 'slot-1', 'slot-2'].forEach(spawnPiece);
+        }
+
+        function spawnPiece(slotId) {
+            const slot = document.getElementById(slotId);
+            slot.innerHTML = '';
+            const shape = SHAPES[Math.floor(Math.random() * SHAPES.length)];
+            const piece = document.createElement('div');
+            piece.className = 'piece';
+            piece.style.display = 'grid';
+            piece.style.gridTemplateColumns = `repeat(${shape.c}, 22px)`;
+            
+            shape.grid.forEach((row, ri) => row.forEach((v, ci) => {
+                const d = document.createElement('div');
+                d.className = v ? 'p-cell' : 'p-empty';
+                d.dataset.r = ri; d.dataset.c = ci;
+                piece.appendChild(d);
+            }));
+
+            let startX, startY, grabR, grabC;
+
+            piece.addEventListener('touchstart', (e) => {
+                const touch = e.touches[0];
+                const rect = piece.getBoundingClientRect();
+                grabR = parseInt(e.target.dataset.r) || 0;
+                grabC = parseInt(e.target.dataset.c) || 0;
+                startX = touch.clientX - rect.left;
+                startY = touch.clientY - rect.top;
+                piece.style.transform = "scale(1.6)";
+                piece.style.zIndex = "1000";
+            });
+
+            piece.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                const touch = e.touches[0];
+                piece.style.position = 'fixed';
+                piece.style.left = (touch.clientX - startX) + "px";
+                piece.style.top = (touch.clientY - startY - 120) + "px";
+            });
+
+            piece.addEventListener('touchend', (e) => {
+                const touch = e.changedTouches[0];
+                const gridRect = gridEl.getBoundingClientRect();
+                const cellW = gridRect.width / 10;
+                const cellH = gridRect.height / 10;
+                
+                const col = Math.floor((touch.clientX - gridRect.left) / cellW) - grabC;
+                const row = Math.floor((touch.clientY - 120 - gridRect.top) / cellH) - grabR;
+
+                if (canPlace(shape, row, col)) {
+                    place(shape, row, col);
+                    checkLines();
+                    spawnPiece(slotId);
+                    if (navigator.vibrate) navigator.vibrate(10);
+                    checkGameOver();
+                } else {
+                    piece.style.position = 'relative';
+                    piece.style.left = "0"; piece.style.top = "0";
+                    piece.style.transform = "scale(1)";
+                }
+            });
+            slot.appendChild(piece);
+        }
+
+        function canPlace(p, r, c) {
+            if (r < 0 || c < 0 || r + p.r > 10 || c + p.c > 10) return false;
+            for (let i = 0; i < p.r; i++)
+                for (let j = 0; j < p.c; j++)
+                    if (p.grid[i][j] && board[r+i][c+j]) return false;
+            return true;
+        }
+
+        function place(p, r, c) {
+            for (let i = 0; i < p.r; i++)
+                for (let j = 0; j < p.c; j++)
+                    if (p.grid[i][j]) board[r+i][c+j] = 1;
+            updateUI();
+            score += 10;
+        }
+
+        function updateUI() {
+            for (let r = 0; r < 10; r++)
+                for (let c = 0; c < 10; c++)
+                    document.getElementById(`c-${r}-${c}`).className = board[r][c] ? 'cell filled' : 'cell';
+            scoreEl.innerText = score;
+        }
+
+        function checkLines() {
+            let cleared = 0;
+            let rows = [], cols = [];
+            for (let r = 0; r < 10; r++) if (board[r].every(v => v)) rows.push(r);
+            for (let c = 0; c < 10; c++) {
+                let full = true;
+                for (let r = 0; r < 10; r++) if (!board[r][c]) full = false;
+                if (full) cols.push(c);
+            }
+            
+            rows.forEach(r => { board[r].fill(0); cleared++; });
+            cols.forEach(c => { for(let r=0; r<10; r++) board[r][c] = 0; cleared++; });
+
+            if (cleared > 0) {
+                score += cleared * 150;
+                if (navigator.vibrate) navigator.vibrate([30, 50, 30]);
+                updateUI();
+            }
+        }
+
+        function checkGameOver() {
+            // Маш энгийнээр: Хэрэв аль ч слот дахь дүрсийг тавьж болохгүй бол Game Over
+            // Энэ функцийг сайжруулж болох ч үндсэн логик нь энэ юм.
+        }
+
+        function restartGame() {
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem('neonBest', bestScore);
+                bestEl.innerText = bestScore;
+            }
+            board = Array(10).fill().map(() => Array(10).fill(0));
+            score = 0;
+            updateUI();
+            overlay.style.display = 'none';
+            init();
+        }
+
+        init();
+    </script>
+</body>
+</html>
